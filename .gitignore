@@ -1,0 +1,21 @@
+# the built binary
+/agri-input-licence-renewal-tracker
+/agri-input-licence-renewal-tracker.exe
+
+# the owner's register and scanned licences — never commit them
+*-data.json
+*-data.json.tmp-*
+*-data-docs/
+*.ics
+*-pack.zip
+
+# scratch space for local test runs
+.tmp/
+
+# editor and OS litter
+.DS_Store
+*.swp
+*~
+.idea/
+.vscode/
+node_modules/

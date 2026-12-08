@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; font-src 'self'; form-action 'self'">
+<title>Agri-Input Licence Renewal Tracker · Open MSME</title>
+<meta name="description" content="A free, single-binary tool for agri-input dealers in India and the Philippines: keep seed, fertiliser (FCO), insecticide and FPA licences in one register with their scans, compute when each renewal must be lodged — earlier if it would lapse mid-season — stage reminders into your calendar, and download a renewal checklist and document pack per licence.">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<script src="assets/theme-init.js"></script>
+<link rel="stylesheet" href="assets/style.css">
+<link rel="stylesheet" href="assets/accent.css">
+</head>
+<body>
+
+<header class="topbar">
+  <div class="wrap">
+    <span class="brand"><span class="dot"></span> Agri-Input Licence Renewals <span class="tag">Open MSME</span></span>
+    <span class="sp"></span>
+    <a class="home" href="https://sreenivas-sadhu-prabhakara.github.io/openmsme/">All tools</a>
+    <button class="themer" type="button" data-themer>Theme</button>
+  </div>
+</header>
+
+<main class="wrap">
+
+  <section class="hero">
+    <p class="eyebrow">Agriculture · India and the Philippines</p>
+    <h1>Agri-Input Licence Renewal Tracker</h1>
+    <p class="lede">One dealer, three or four licences, each from a different office on a different cycle — and a lapsed one stops sales in the middle of sowing. This keeps every licence in one register with its scans, works out when each renewal has to be lodged, pulls that date ahead of your busy season, puts staged reminders in your own calendar, and builds the renewal pack for the counter.</p>
+    <div class="who">
+      <span class="pill">Agri-input retailers and wholesalers</span>
+      <span class="pill reg">Seeds (Control) Order 1983 · FCO 1985 · Insecticides Act 1968 · PD 1144 · RA 7160</span>
+      <span class="pill">One binary, runs on your own machine</span>
+    </div>
+  </section>
+
+  <div class="prose">
+
+    <h2>What it does</h2>
+    <p>You add each licence the shop holds — the kind, the number, the dates on the paper, the premises — and attach scans of it and of the papers its renewal needs. From then on the tool does five things.</p>
+
+    <p><strong>It computes the dates.</strong> The expiry printed on the licence always wins. If you only have the issue date, it computes the expiry from the term: the day before the same calendar day that many months later, or the last day of the month when that day does not exist. A Philippine business permit and barangay clearance run to 31 December. From the expiry it works out the <em>lodge-by</em> date: the expiry less a lead time (30 days by default, yours to change).</p>
+
+    <p><strong>It moves the renewal out of the season.</strong> A seed licence that runs out on 15 June expires in the middle of Kharif sowing, when the counter is busiest and the licensing office is slowest. You set your busy seasons; if a licence would expire inside one, its lodge-by date is pulled back to before the season opens, less the lead time. The defaults — Kharif and Rabi sowing in India, wet- and dry-season planting in the Philippines — are conventions and the tool says so.</p>
+
+    <p><strong>It stages reminders.</strong> At 90, 60, 30 and 7 days before expiry by default, on the lodge-by date, on the expiry day and when any late or renewal window closes. Nothing is sent over the internet: the tool writes a standard calendar file (<code>.ics</code>) that you import into the phone or computer calendar you already use, which alerts you at 9 am on each day.</p>
+
+    <p><strong>It keeps the checklist and the scans.</strong> Each kind of licence carries a renewal checklist for its jurisdiction. Tick a line or attach the scan that answers it; the board shows how much of each bundle is ready.</p>
+
+    <p><strong>It builds the document pack.</strong> One click downloads a zip: a cover sheet with the business, the licence, its dates, the checklist with each line's state and the file that answers it, the source certificates and any warnings — then every attached scan, numbered to its checklist line.</p>
+
+    <h2>A worked example</h2>
+    <p>A dealer in Dharwad holds a seed dealer licence issued on <strong>16 June 2023</strong>, and has no expiry typed in. On <strong>1 May 2026</strong>:</p>
+    <ul>
+      <li>The three-year indicative term gives an expiry of <strong>15 June 2026</strong>, marked <em>computed — check against the licence</em>.</li>
+      <li>The ordinary lodge-by date would be 16 May (30 days before). But 15 June falls inside <strong>Kharif sowing</strong> (1 June to 31 July), so the lodge-by date moves to <strong>2 May</strong> — 30 days before the season opens.</li>
+      <li>The licence is 45 days from expiry, inside the 60-day stage: amber on the board, with a reminder for tomorrow.</li>
+      <li>The source certificate from the seed company lapsed on 1 April: flagged, because selling that company's seed under the licence needs a current certificate.</li>
+      <li>Across the shop, the renewal fees to be lodged in the next 120 days add up to <strong>₹1,000.50</strong> — held in paise, so the sum is exact.</li>
+    </ul>
+    <p>Its Philippine counterpart — an FPA pesticide handler licence expiring 20 June — gets a lodge-by date of 15 April (before wet-season planting opens on 15 May), and a warning that FPA renewal checklists commonly ask for the current business permit, which is not on the register for that branch.</p>
+
+    <h2>Who it's for</h2>
+    <p>Agri-input retail and wholesale dealers — seed, fertiliser and crop-protection shops — in <strong>India</strong> and the <strong>Philippines</strong>, usually run by the owner with no compliance staff. It is as useful for a dealer with two or three branches: each licence belongs to its premises, and a prerequisite only counts if it is held at the same premises.</p>
+
+    <h2>The rules it implements</h2>
+    <h3>India</h3>
+    <ul>
+      <li><strong>Seed dealer licence</strong> — the <strong>Seeds (Control) Order, 1983</strong>, made under the <strong>Essential Commodities Act, 1955</strong>. Three years is the term commonly stated and is shipped as an indicative default, labelled <em>check current rules</em>.</li>
+      <li><strong>Fertiliser dealer authorisation</strong> — the <strong>Fertiliser (Control) Order, 1985</strong> (FCO), made under the same Act. <strong>No term is shipped</strong>: it depends on your state and on the Order as currently amended, so you type in the date on your certificate.</li>
+      <li><strong>Insecticide sale licence</strong> — the <strong>Insecticides Act, 1968</strong> and <strong>Insecticides Rules, 1971</strong>; the products themselves are registered by the <strong>Central Insecticides Board and Registration Committee (CIB&amp;RC)</strong>. No term is shipped.</li>
+      <li><strong>Source / principal certificates</strong> — seed, fertiliser and insecticide licences are endorsed with the companies whose products the dealer may sell. Each certificate's validity is tracked; one that has lapsed, or will lapse before the licence does, is flagged.</li>
+    </ul>
+    <h3>Philippines</h3>
+    <ul>
+      <li><strong>FPA licence</strong> (fertilizer handler, pesticide handler) — the <strong>Fertilizer and Pesticide Authority</strong>, created by <strong>Presidential Decree No. 1144 (1977)</strong>. One year is shipped as an indicative default, labelled <em>check current rules</em>.</li>
+      <li><strong>Mayor's / business permit</strong> — the <strong>Local Government Code of 1991 (Republic Act No. 7160)</strong>. Local fees accrue on 1 January and are payable within the first twenty days of January (s. 167), so the permit runs to 31 December, the renewal is lodged in the January window, and the tool does not pull it forward for any season. Your city may extend the deadline; the window is editable.</li>
+      <li><strong>Barangay clearance before the business permit</strong> — RA 7160 s. 152. The business permit is flagged if no current clearance is held at the same premises.</li>
+      <li><strong>FPA licence needs the business permit</strong> — shipped as a <em>convention</em>, labelled so: renewal checklists commonly ask for it.</li>
+    </ul>
+
+    <h2>Install &amp; run</h2>
+    <p>One binary, nothing outside the Go standard library. With Go 1.25 or later:</p>
+    <pre>git clone https://github.com/Sreenivas-Sadhu-Prabhakara/agri-input-licence-renewal-tracker
+cd agri-input-licence-renewal-tracker
+go build -o agri-input-licence-renewal-tracker .
+./agri-input-licence-renewal-tracker
+
+# choose a different port or data file
+./agri-input-licence-renewal-tracker -addr 127.0.0.1:8137 -data ~/licences.json
+
+# run the tests
+go test ./...</pre>
+    <p>Then open <code>http://127.0.0.1:8080/</code>. It binds to the loopback address, so it is not reachable from your network unless you deliberately change <code>-addr</code>.</p>
+
+    <h2>What it stores</h2>
+    <p>One JSON file at the path given by <code>-data</code>, and the scans in a folder beside it (<code>licences.json</code> keeps them in <code>licences-docs/</code>). Both are written owner-only and atomically. Scans are accepted only as PDF, JPEG, PNG or WebP, judged from the file's own bytes, up to 10 MB each, and stored under random names. Back up by copying the file and the folder. The tool makes <strong>no outbound network call of any kind</strong> — no account, no telemetry, no update check, no government portal.</p>
+
+    <h2>Where we stopped short</h2>
+    <details class="assumptions">
+      <summary>Every figure, and what it is based on</summary>
+      <p><strong>Reminder stages — 90, 60, 30 and 7 days.</strong> This tool's convention: early enough to collect source certificates from suppliers, then the last comfortable moment, then an emergency.</p>
+      <p><strong>Lead time — 30 days.</strong> A convention. No office publishes a processing time we could quote.</p>
+      <p><strong>Late windows — none in India by default.</strong> Some orders allow a late renewal on a late fee for a period after expiry; we could not state one with confidence, so the window is a per-licence setting labelled <em>check current rules</em>. A licence in a late window still reads red.</p>
+      <p><strong>Validity terms.</strong> Seed 36 months and FPA 12 months are indicative. FCO and insecticide licences ship none. The date printed on your licence always wins.</p>
+      <p><strong>No fee table.</strong> Fees are set by states and offices and change; you type in what you are charged, in rupees or pesos, held in paise or centavos.</p>
+      <p><strong>No form numbers.</strong> Checklists say "in your state's prescribed form" rather than naming a form we could not confirm is current.</p>
+    </details>
+
+    <div class="note">
+      <p>This is a planning aid. It is not legal advice, it files nothing, and it is connected to no government system. It knows only what you typed in. Confirm every date, term, fee and requirement with the office named on the licence before you act.</p>
+    </div>
+
+  </div>
+
+</main>
+
+<footer class="foot">
+  <div class="wrap">
+    <span>Open MSME · free tools for small businesses · MIT licensed</span>
+    <span><a href="https://github.com/Sreenivas-Sadhu-Prabhakara/agri-input-licence-renewal-tracker">Source</a> · <a href="https://sreenivas-sadhu-prabhakara.github.io/openmsme/">All tools</a></span>
+  </div>
+</footer>
+
+<script src="assets/ui.js"></script>
+</body>
+</html>

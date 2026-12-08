@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; font-src 'self'; form-action 'self'; connect-src 'self'">
+<meta name="robots" content="noindex, nofollow">
+<title>Agri-Input Licence Renewal Tracker · Open MSME</title>
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<script src="assets/theme-init.js"></script>
+<link rel="stylesheet" href="assets/style.css">
+<link rel="stylesheet" href="assets/accent.css">
+<link rel="stylesheet" href="assets/app.css">
+</head>
+<body>
+
+<header class="topbar">
+  <div class="wrap">
+    <span class="brand"><span class="dot"></span> Agri-Input Licence Renewals <span class="tag">Open MSME</span></span>
+    <span class="sp"></span>
+    <span class="tag" id="data-file" title="Where your register is stored"></span>
+    <a class="home" href="https://sreenivas-sadhu-prabhakara.github.io/openmsme/">All tools</a>
+    <button class="themer" type="button" data-themer>Theme</button>
+  </div>
+</header>
+
+<main class="wrap">
+
+  <section class="hero">
+    <p class="eyebrow">Agriculture · India and the Philippines</p>
+    <h1>Agri-Input Licence Renewal Tracker</h1>
+    <p class="lede">Seed, fertiliser and insecticide licences in India; FPA licences, the business permit and the barangay clearance in the Philippines — each on its own cycle. Keep them in one register with their scans, see when each renewal must be lodged (earlier if it would lapse mid-season), put staged reminders in your calendar, and download a renewal pack per licence.</p>
+    <div class="who">
+      <span class="pill">Agri-input retailers and wholesalers</span>
+      <span class="pill reg">Seeds (Control) Order 1983 · FCO 1985 · Insecticides Act 1968 · PD 1144 · RA 7160</span>
+      <span class="pill">Runs on your machine</span>
+    </div>
+  </section>
+
+  <div class="asofline">
+    <div class="field">
+      <label for="asof">As of <span class="hint">today, or look ahead</span></label>
+      <input type="date" id="asof">
+    </div>
+  </div>
+
+  <nav class="tabs seg" aria-label="Sections">
+    <button type="button" data-tab="board" aria-pressed="true">Licence board</button>
+    <button type="button" data-tab="detail" aria-pressed="false">Renewal checklist &amp; pack</button>
+    <button type="button" data-tab="edit" aria-pressed="false">Add or edit a licence</button>
+    <button type="button" data-tab="reminders" aria-pressed="false">Reminders</button>
+    <button type="button" data-tab="settings" aria-pressed="false">Settings</button>
+  </nav>
+
+  <p class="flash" id="flash" role="status" aria-live="polite" hidden></p>
+
+  <!-- ───────── board ───────── -->
+  <section class="card panel" id="panel-board">
+    <h2>Every licence, worst first</h2>
+    <div class="counts" id="counts"></div>
+    <div class="tablewrap">
+      <table class="breakdown board" id="board">
+        <thead>
+          <tr><th>Status</th><th>Licence</th><th>Issued by</th><th>Expires</th><th>Lodge by</th><th class="num">Days</th><th>Ready</th><th></th></tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    </div>
+    <p class="empty" id="board-empty" hidden>No licences yet. Open <strong>Add or edit a licence</strong>, pick the kind, and type in the dates from the paper.</p>
+    <p class="note">Red is expired, inside a late or renewal window, or inside your last reminder stage; amber is inside an earlier stage or has no expiry recorded; green has time; grey does not expire. A licence is valid through the whole of its expiry date. <strong>Lodge by</strong> is the expiry less the lead time — pulled earlier when the licence would run out inside one of your busy seasons, so the new licence is in hand before the rush.</p>
+  </section>
+
+  <!-- ───────── detail ───────── -->
+  <section class="card panel" id="panel-detail" hidden>
+    <h2>Renewal checklist and document pack</h2>
+    <div class="field">
+      <label for="detail-pick">Licence</label>
+      <select id="detail-pick"></select>
+    </div>
+    <div id="detail-body"></div>
+  </section>
+
+  <!-- ───────── edit ───────── -->
+  <section class="card panel" id="panel-edit" hidden>
+    <h2 id="edit-title">Add a licence</h2>
+    <form id="edit-form" novalidate>
+      <div class="row2">
+        <div class="field">
+          <label for="f-kind">Kind of licence</label>
+          <select id="f-kind" required></select>
+        </div>
+        <div class="field">
+          <label for="f-label">Your name for it <span class="hint">needed for "Other"</span></label>
+          <input type="text" id="f-label" maxlength="120">
+        </div>
+      </div>
+      <p class="hint" id="f-preset"></p>
+      <div class="row3">
+        <div class="field">
+          <label for="f-number">Licence number</label>
+          <input type="text" id="f-number" maxlength="80">
+        </div>
+        <div class="field">
+          <label for="f-premises">Premises <span class="hint">blank = main shop</span></label>
+          <input type="text" id="f-premises" maxlength="80">
+        </div>
+        <div class="field">
+          <label for="f-region">State / region</label>
+          <input type="text" id="f-region" maxlength="80">
+        </div>
+      </div>
+      <div class="field">
+        <label for="f-authority">Issuing office <span class="hint">blank = the preset's</span></label>
+        <input type="text" id="f-authority" maxlength="160">
+      </div>
+      <div class="row3">
+        <div class="field">
+          <label for="f-issued">Issued on</label>
+          <input type="date" id="f-issued">
+        </div>
+        <div class="field">
+          <label for="f-expires">Expires on <span class="hint">as printed — wins</span></label>
+          <input type="date" id="f-expires">
+        </div>
+        <div class="field">
+          <label for="f-filed">Renewal lodged on</label>
+          <input type="date" id="f-filed">
+        </div>
+      </div>
+      <label class="check"><input type="checkbox" id="f-noexpiry"> This licence does not expire</label>
+      <div class="row3">
+        <div class="field">
+          <label for="f-validity">Term in months <span class="hint">blank = preset</span></label>
+          <input type="number" id="f-validity" min="1" max="240" step="1">
+        </div>
+        <div class="field">
+          <label for="f-lead">Lead time, days <span class="hint">blank = preset</span></label>
+          <input type="number" id="f-lead" min="0" max="365" step="1">
+        </div>
+        <div class="field">
+          <label for="f-grace">Late window, days <span class="hint">check current rules</span></label>
+          <input type="number" id="f-grace" min="0" max="365" step="1">
+        </div>
+      </div>
+      <div class="row2">
+        <div class="field">
+          <label for="f-fee">Expected renewal fee <span class="hint" id="f-cur"></span></label>
+          <input type="text" id="f-fee" inputmode="decimal" placeholder="e.g. 1,000.00">
+        </div>
+        <div class="field">
+          <label for="f-custom">Extra checklist lines <span class="hint">one per line</span></label>
+          <textarea id="f-custom"></textarea>
+        </div>
+      </div>
+      <h3 class="sub" id="f-sources-h">Source / principal certificates endorsed on this licence</h3>
+      <p class="hint" id="f-sources-hint">One line per company whose seed, fertiliser or insecticide you sell under this licence, with the date its certificate runs out.</p>
+      <div id="f-sources"></div>
+      <div class="btnrow noprint"><button type="button" class="btn ghost" id="f-add-source">Add a source certificate</button></div>
+      <div class="field">
+        <label for="f-notes">Notes</label>
+        <textarea id="f-notes" maxlength="2000"></textarea>
+      </div>
+      <div class="btnrow">
+        <button type="submit" class="btn primary">Save licence</button>
+        <button type="button" class="btn ghost" id="f-new">Start a new one</button>
+        <button type="button" class="btn ghost" id="f-delete" hidden>Delete this licence</button>
+      </div>
+    </form>
+  </section>
+
+  <!-- ───────── reminders ───────── -->
+  <section class="card panel" id="panel-reminders" hidden>
+    <h2>Staged reminders</h2>
+    <p class="hint">Each licence gets a reminder at every stage you set in Settings, one on its lodge-by date, one on the expiry day, and one when any late or renewal window closes. The tool sends nothing over the internet: download the calendar file and import it into the phone or computer calendar you already use, which then does the alerting at 9 am on each day. Importing the same reminders twice does not double them in calendars that honour event IDs; after a renewal, download a fresh file for the new term.</p>
+    <div class="row2">
+      <div class="field">
+        <label for="rem-days">Look ahead</label>
+        <select id="rem-days">
+          <option value="30">30 days</option>
+          <option value="90">90 days</option>
+          <option value="120" selected>120 days</option>
+          <option value="365">One year</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="rem-ics">Calendar file</label>
+        <a class="btn primary" id="rem-ics" href="api/reminders.ics" download>Download reminders (.ics)</a>
+      </div>
+    </div>
+    <ol class="rems" id="rems"></ol>
+    <p class="empty" id="rems-empty" hidden>No reminders fall in this window.</p>
+  </section>
+
+  <!-- ───────── settings ───────── -->
+  <section class="card panel" id="panel-settings" hidden>
+    <h2>Business, reminder stages and busy seasons</h2>
+    <form id="settings-form" novalidate>
+      <div class="row2">
+        <div class="field">
+          <label for="s-name">Business name <span class="hint">printed on every pack</span></label>
+          <input type="text" id="s-name" maxlength="120">
+        </div>
+        <div class="field">
+          <label for="s-address">Address</label>
+          <input type="text" id="s-address" maxlength="300">
+        </div>
+      </div>
+      <div class="field">
+        <label for="s-tiers">Reminder stages, days before expiry <span class="hint">comma-separated; 90, 60, 30, 7 is this tool's convention</span></label>
+        <input type="text" id="s-tiers">
+      </div>
+      <h3 class="sub">Busy seasons</h3>
+      <p class="hint">A licence that runs out inside one of these windows gets its lodge-by date pulled to before the window opens, less its lead time. The defaults — Kharif and Rabi sowing in India, wet- and dry-season planting in the Philippines — are conventions, not rules: set the weeks your own counter is busiest. Days are MM-DD; a window may run past 31 December.</p>
+      <div id="s-seasons"></div>
+      <div class="btnrow">
+        <button type="button" class="btn ghost" id="s-add-season">Add a season</button>
+        <button type="submit" class="btn primary">Save settings</button>
+      </div>
+    </form>
+    <h3 class="sub">Where your data is</h3>
+    <p class="hint">The register is one JSON file and the scans are a folder beside it. Back up both by copying them. Nothing is sent anywhere.</p>
+    <p class="path" id="s-paths"></p>
+  </section>
+
+  <div class="note">
+    <p><strong>A planning aid, not legal advice.</strong> Validity periods, fees, late windows and document lists vary by state, province, city and office, and they change. Every term in this tool is a starting point labelled with its basis and overridable per licence — where we could not state one with confidence it says <em>check current rules</em> and ships none. Confirm each date and requirement with the office named on the licence before you act.</p>
+  </div>
+
+</main>
+
+<footer class="foot">
+  <div class="wrap">
+    <span>Open MSME · free tools for small businesses · MIT licensed</span>
+    <span><a href="https://sreenivas-sadhu-prabhakara.github.io/openmsme/">All tools</a></span>
+  </div>
+</footer>
+
+<script src="assets/ui.js"></script>
+<script src="assets/app.js"></script>
+</body>
+</html>
