@@ -226,6 +226,13 @@ func (r *Register) Evaluate(l Licence, asOf Date) Row {
 		}
 		row.Status, row.Message = r.statusFor(days, grace, p)
 		row.PastActBy = days >= 0 && asOf.After(row.ActBy) && l.FiledOn.IsZero()
+		// A lodge-by date further out than the first reminder stage (FPA's
+		// three months, or a season pull-ahead) must not leave a passed date
+		// reading green "in time".
+		if row.PastActBy && row.Status == StatusOK {
+			row.Status = StatusDue
+			row.Message += " — the lodge-by date, " + row.ActBy.String() + ", has passed"
+		}
 		if p.LateSurcharge && days < 0 && l.FiledOn.IsZero() {
 			row.SurchargePct = 50
 			if asOf.After(row.Expires.AddMonths(1)) {

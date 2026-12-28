@@ -307,6 +307,23 @@ func TestFPALeadIsThreeMonths(t *testing.T) {
 	}
 }
 
+// FPA's three-month lodge-by date falls before the first 90-day stage, so a
+// passed lodge-by date must not leave the board green and counted "in time".
+func TestPassedFPALodgeByIsNotGreen(t *testing.T) {
+	r := New()
+	l := mustPut(t, r, Licence{Kind: PHFert, Category: FPADealer, ExpiresOn: d("2026-08-09")})
+	if row := r.Evaluate(l, d("2026-05-09")); row.Status != StatusOK || row.PastActBy {
+		t.Fatalf("on the lodge-by date itself: %s %v", row.Status, row.PastActBy)
+	}
+	row := r.Evaluate(l, d("2026-05-10")) // 91 days left, outside every stage
+	if row.Status != StatusDue || row.Colour != "amber" || !strings.Contains(row.Message, "lodge-by date, 2026-05-09, has passed") {
+		t.Fatalf("day after lodge-by: %s %s %q", row.Status, row.Colour, row.Message)
+	}
+	if c := Summarise([]Row{row}); c.Green != 0 {
+		t.Fatalf("counted in time: %+v", c)
+	}
+}
+
 // Late filing: 50% surcharge on the fees within a month after expiry, 100%
 // after. The expiry day itself is still valid and carries none.
 func TestFPALateSurcharge(t *testing.T) {
