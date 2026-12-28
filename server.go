@@ -53,6 +53,7 @@ func NewServer(store *Store, ui fs.FS) *Server {
 	s.mux.HandleFunc("DELETE /api/licence", s.handleDeleteLicence)
 	s.mux.HandleFunc("POST /api/renew", s.handleRenew)
 	s.mux.HandleFunc("PUT /api/tick", s.handleTick)
+	s.mux.HandleFunc("POST /api/licence/category", s.handleCategory)
 	s.mux.HandleFunc("POST /api/doc", s.handleUploadDoc)
 	s.mux.HandleFunc("DELETE /api/doc", s.handleDeleteDoc)
 	s.mux.HandleFunc("PUT /api/settings", s.handleSettings)
@@ -84,20 +85,25 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 // ---------- reads ----------
 
 type stateResponse struct {
-	Today    licence.Date      `json:"today"`
-	DataFile string            `json:"dataFile"`
-	DocsDir  string            `json:"docsDir"`
-	Business licence.Business  `json:"business"`
-	Tiers    []int             `json:"tiers"`
-	Seasons  []licence.Season  `json:"seasons"`
-	Presets  []licence.Preset  `json:"presets"`
-	Licences []licence.Licence `json:"licences"`
+	Today    licence.Date     `json:"today"`
+	DataFile string           `json:"dataFile"`
+	DocsDir  string           `json:"docsDir"`
+	Business licence.Business `json:"business"`
+	Tiers    []int            `json:"tiers"`
+	Seasons  []licence.Season `json:"seasons"`
+	Presets  []licence.Preset `json:"presets"`
+	// Categories are the FPA licence categories; Stale names FPA licences
+	// saved before categories existed.
+	Categories []licence.FPACategory   `json:"categories"`
+	Stale      []licence.LicenceNotice `json:"stale"`
+	Licences   []licence.Licence       `json:"licences"`
 }
 
 func (s *Server) handleState(w http.ResponseWriter, r *http.Request) {
-	out := stateResponse{Today: s.now(), DataFile: s.store.Path(), DocsDir: s.store.DocsDir(), Presets: licence.Presets()}
+	out := stateResponse{Today: s.now(), DataFile: s.store.Path(), DocsDir: s.store.DocsDir(), Presets: licence.Presets(), Categories: licence.FPACategories()}
 	s.store.Read(func(reg *licence.Register) {
 		out.Business, out.Tiers, out.Seasons = reg.Business, reg.Tiers, reg.Seasons
+		out.Stale = reg.StaleLicences()
 		out.Licences = append([]licence.Licence{}, reg.Licences...)
 	})
 	writeJSON(w, http.StatusOK, out)
@@ -324,6 +330,35 @@ func (s *Server) handleTick(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, saved)
+}
+
+// handleCategory answers the notice on an FPA licence saved without a
+// category, and names what of its checklist could not be carried over.
+func (s *Server) handleCategory(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		ID       string `json:"id"`
+		Category string `json:"category"`
+	}
+	if err := decodeBody(r, &in); err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	var out struct {
+		Licence licence.Licence `json:"licence"`
+		Lost    []string        `json:"lost"`
+	}
+	if err := s.store.Write(func(reg *licence.Register) error {
+		var err error
+		out.Licence, out.Lost, err = reg.SetCategory(in.ID, in.Category)
+		return err
+	}); err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	if out.Lost == nil {
+		out.Lost = []string{}
+	}
+	writeJSON(w, http.StatusOK, out)
 }
 
 // handleUploadDoc takes the raw bytes of one scan as the request body, with the

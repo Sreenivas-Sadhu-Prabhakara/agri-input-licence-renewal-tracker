@@ -59,7 +59,7 @@
       <li>The source certificate from the seed company lapsed on 1 April: flagged, because selling that company's seed under the licence needs a current certificate.</li>
       <li>Across the shop, the renewal fees to be lodged in the next 120 days add up to <strong>₹1,000.50</strong> — held in paise, so the sum is exact.</li>
     </ul>
-    <p>Its Philippine counterpart — an FPA pesticide handler licence expiring 20 June — gets a lodge-by date of 15 April (before wet-season planting opens on 15 May), and a warning that FPA renewal checklists commonly ask for the current business permit, which is not on the register for that branch.</p>
+    <p>Its Philippine counterpart — an FPA pesticide <em>dealer</em> licence expiring 20 June — would ordinarily be lodged by 20 March, three months before expiry as FPA asks. Because 20 June falls inside wet-season planting (opens 15 May), the lodge-by date moves to <strong>15 February</strong>, three months before the season opens. A dealer's renewal does not wait for a business permit: FPA's charter lists that only for fertilizer handlers licensed at the central office. Filed after 20 June, the fees carry a 50% surcharge until 20 July and 100% after.</p>
 
     <h2>Who it's for</h2>
     <p>Agri-input retail and wholesale dealers — seed, fertiliser and crop-protection shops — in <strong>India</strong> and the <strong>Philippines</strong>, usually run by the owner with no compliance staff. It is as useful for a dealer with two or three branches: each licence belongs to its premises, and a prerequisite only counts if it is held at the same premises.</p>
@@ -74,10 +74,10 @@
     </ul>
     <h3>Philippines</h3>
     <ul>
-      <li><strong>FPA licence</strong> (fertilizer handler, pesticide handler) — the <strong>Fertilizer and Pesticide Authority</strong>, created by <strong>Presidential Decree No. 1144 (1977)</strong>. One year is shipped as an indicative default, labelled <em>check current rules</em>.</li>
+      <li><strong>FPA licence</strong> (fertilizer handler, pesticide handler) — the <strong>Fertilizer and Pesticide Authority</strong>, created by <strong>Presidential Decree No. 1144 (1977)</strong>. The category decides the term, from FPA's Citizen's Charters (<a href="https://mirrored.fpa-gov.ph/wp-content/uploads/2026/06/Fertilizer_and_Pesticide_Authority__2026_2nd_Edition_Citizens_Charter.pdf">June 2026</a>; <a href="https://fpa.da.gov.ph/wp-content/uploads/2025/11/Citizens-Charter-View-Report_FY-2025-External-Services_updated.pdf">2025</a>): a <strong>dealer</strong> or <strong>dealer-repacker</strong> licence runs <strong>3 years</strong>; area distributors, pest control operators, mango flower contractors, warehouse registration and fertilizer handlers licensed at the central office run <strong>1 year</strong>. FPA asks for the renewal <strong>3 months before expiry</strong>; filed within a month after expiry the fees carry a <strong>50% surcharge</strong>, later <strong>100%</strong>. The dealer checklist follows the June 2026 charter. A licence saved by an earlier version of this tool, with no category, keeps its old one-year term until you choose one.</li>
       <li><strong>Mayor's / business permit</strong> — the <strong>Local Government Code of 1991 (Republic Act No. 7160)</strong>. Local fees accrue on 1 January and are payable within the first twenty days of January (s. 167), so the permit runs to 31 December, the renewal is lodged in the January window, and the tool does not pull it forward for any season. Your city may extend the deadline; the window is editable.</li>
       <li><strong>Barangay clearance before the business permit</strong> — RA 7160 s. 152. The business permit is flagged if no current clearance is held at the same premises.</li>
-      <li><strong>FPA licence needs the business permit</strong> — shipped as a <em>convention</em>, labelled so: renewal checklists commonly ask for it.</li>
+      <li><strong>Business permit before an FPA licence</strong> — only for fertilizer handlers licensed at the FPA central office, where the June 2026 charter lists the Mayor's permit. Dealers are not held to it.</li>
     </ul>
 
     <h2>Install &amp; run</h2>
@@ -101,9 +101,9 @@ go test ./...</pre>
     <details class="assumptions">
       <summary>Every figure, and what it is based on</summary>
       <p><strong>Reminder stages — 90, 60, 30 and 7 days.</strong> This tool's convention: early enough to collect source certificates from suppliers, then the last comfortable moment, then an emergency.</p>
-      <p><strong>Lead time — 30 days.</strong> A convention. No office publishes a processing time we could quote.</p>
+      <p><strong>Lead time — 30 days, except FPA.</strong> A convention for the other licences: no office publishes a processing time we could quote. For an FPA licence it is 3 months, which FPA's Citizen's Charter asks for.</p>
       <p><strong>Late windows — none in India by default.</strong> Some orders allow a late renewal on a late fee for a period after expiry; we could not state one with confidence, so the window is a per-licence setting labelled <em>check current rules</em>. A licence in a late window still reads red.</p>
-      <p><strong>Validity terms.</strong> Seed 36 months and FPA 12 months are indicative. FCO and insecticide licences ship none. The date printed on your licence always wins.</p>
+      <p><strong>Validity terms.</strong> Seed 36 months is indicative. FPA terms follow the charter by category: 3 years for dealers and dealer-repackers, 1 year for the others. FCO and insecticide licences ship none. The date printed on your licence always wins.</p>
       <p><strong>No fee table.</strong> Fees are set by states and offices and change; you type in what you are charged, in rupees or pesos, held in paise or centavos.</p>
       <p><strong>No form numbers.</strong> Checklists say "in your state's prescribed form" rather than naming a form we could not confirm is current.</p>
     </details>

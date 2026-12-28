@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -47,8 +48,11 @@ type Term struct {
 
 // Licence is one licence the dealer holds at one set of premises.
 type Licence struct {
-	ID        string `json:"id"`
-	Kind      Kind   `json:"kind"`
+	ID   string `json:"id"`
+	Kind Kind   `json:"kind"`
+	// Category is the FPA licence category (FPADealer and so on); empty for
+	// other kinds, and for an FPA licence saved before categories existed.
+	Category  string `json:"category,omitempty"`
 	Label     string `json:"label"`    // the owner's own name, required for "other"
 	Number    string `json:"number"`   // as printed
 	Premises  string `json:"premises"` // a branch; empty means the main shop
@@ -171,10 +175,22 @@ func checkRange(p *int, lo, hi int, field string) error {
 // validate checks a licence as the owner sent it and tidies its text fields.
 // It never touches the register, so a refused edit changes nothing.
 func (l *Licence) validate() error {
-	preset, err := PresetFor(l.Kind)
-	if err != nil {
+	if _, err := PresetFor(l.Kind); err != nil {
 		return err
 	}
+	var err error
+	l.Category = strings.TrimSpace(l.Category)
+	switch {
+	case !IsFPA(l.Kind):
+		l.Category = ""
+	case l.Category == "" && l.ID == "":
+		return errors.New("choose the FPA category: it decides whether the licence runs 3 years or 1")
+	case l.Category != "":
+		if _, ok := fpaCategory(l.Kind, l.Category); !ok {
+			return fmt.Errorf("%q is not an FPA category for this kind of licence", l.Category)
+		}
+	}
+	preset := Effective(*l)
 	fields := []struct {
 		p     *string
 		max   int
@@ -270,6 +286,7 @@ func (r *Register) index(id string) int {
 // Put adds a licence, or replaces the one with the same id. Documents and
 // history are owned by the tool, not the form, so an edit keeps the stored ones.
 func (r *Register) Put(in Licence) (Licence, error) {
+	rawTicks := append([]int(nil), in.Ticks...)
 	if err := in.validate(); err != nil {
 		return Licence{}, err
 	}
@@ -283,9 +300,119 @@ func (r *Register) Put(in Licence) (Licence, error) {
 	if i < 0 {
 		return Licence{}, fmt.Errorf("no licence %q is on the register", in.ID)
 	}
-	in.Docs, in.History = r.Licences[i].Docs, r.Licences[i].History
+	old := r.Licences[i]
+	in.Docs, in.History = append([]Doc(nil), old.Docs...), old.History
+	if !slices.Equal(Checklist(old), Checklist(in)) {
+		// The form's ticks index the old checklist; validation trimmed them
+		// against the new one, so re-point the ticks as sent.
+		in.Ticks = rawTicks
+		repoint(Checklist(old), Checklist(in), &in)
+	}
 	r.Licences[i] = in
 	return in, nil
+}
+
+// repoint moves ticks and attachments that refer to checklist lines by
+// position onto the same line of text in the new checklist, after the
+// category or custom lines changed. It returns the lines it could not carry
+// over: their ticks are dropped, and their attachments are kept as general
+// attachments ("Other attached files"), never deleted.
+func repoint(oldItems, newItems []string, l *Licence) []string {
+	if slices.Equal(oldItems, newItems) {
+		return nil
+	}
+	at := map[string]int{}
+	for i, t := range newItems {
+		if _, dup := at[t]; !dup {
+			at[t] = i
+		}
+	}
+	lost := []string{}
+	ticks := []int{}
+	for _, t := range l.Ticks {
+		if t < 0 || t >= len(oldItems) {
+			continue
+		}
+		if j, ok := at[oldItems[t]]; ok {
+			ticks = append(ticks, j)
+		} else {
+			lost = append(lost, "tick on: "+oldItems[t])
+		}
+	}
+	sort.Ints(ticks)
+	l.Ticks = slices.Compact(ticks)
+	for k := range l.Docs {
+		d := &l.Docs[k]
+		if d.Item < 0 || d.Item >= len(oldItems) {
+			continue
+		}
+		if j, ok := at[oldItems[d.Item]]; ok {
+			d.Item = j
+		} else {
+			lost = append(lost, "attachment "+d.Name+" (was on: "+oldItems[d.Item]+") is now under other attached files")
+			d.Item = -1
+		}
+	}
+	return lost
+}
+
+// SetCategory records the FPA category of a licence saved without one. It is
+// the one action the board offers on a flagged licence. Ticks and attachments
+// are re-pointed by line text; what could not be carried over is returned so
+// the page can name it.
+func (r *Register) SetCategory(id, category string) (Licence, []string, error) {
+	i := r.index(id)
+	if i < 0 {
+		return Licence{}, nil, fmt.Errorf("no licence %q is on the register", id)
+	}
+	old := r.Licences[i]
+	if !IsFPA(old.Kind) {
+		return Licence{}, nil, errors.New("only an FPA licence has a category")
+	}
+	next := old
+	next.Category = category
+	next.Docs = append([]Doc(nil), old.Docs...)
+	next.Ticks = append([]int(nil), old.Ticks...)
+	if _, ok := fpaCategory(old.Kind, strings.TrimSpace(category)); !ok {
+		return Licence{}, nil, fmt.Errorf("%q is not an FPA category for this kind of licence", category)
+	}
+	// Re-point before validating: validation trims ticks to the new checklist.
+	lost := repoint(Checklist(old), Checklist(next), &next)
+	if err := next.validate(); err != nil {
+		return Licence{}, nil, err
+	}
+	r.Licences[i] = next
+	return next, lost, nil
+}
+
+// LicenceNotice names a saved licence whose term was worked out on a rule
+// that was wrong when it was saved.
+type LicenceNotice struct {
+	LicenceID string `json:"licenceId"`
+	Title     string `json:"title"`
+	Message   string `json:"message"`
+}
+
+// StaleLicences lists FPA licences saved without a category. Nothing about
+// them changes until the owner picks one.
+func (r *Register) StaleLicences() []LicenceNotice {
+	out := []LicenceNotice{}
+	for _, l := range r.Licences {
+		if !IsFPA(l.Kind) || l.Category != "" {
+			continue
+		}
+		p := Effective(l)
+		title := p.Title
+		if l.Number != "" {
+			title += " " + l.Number
+		}
+		msg := "No FPA category is recorded for this licence. The tool still treats it as earlier versions did: a one-year term, and a checklist that asks for the Mayor's permit. FPA's Citizen's Charters (2025 and June 2026) give a dealer or dealer-repacker licence 3 years and the other FPA licences 1 year, and list the Mayor's permit only for fertilizer handlers licensed at the central office."
+		if exp := Expiry(l); !exp.IsZero() && l.ExpiresOn.IsZero() {
+			msg += " Its expiry, " + exp.String() + ", is worked out from the issue date at one year; a dealer's may run two years longer. Type in the date printed on the licence, or choose the category."
+		}
+		out = append(out, LicenceNotice{LicenceID: l.ID, Title: title, Message: msg})
+	}
+	return out
 }
 
 // Remove deletes a licence and returns it so its documents can be cleaned up.
@@ -394,6 +521,6 @@ func (r *Register) Renew(id string, newNumber string, newIssued, newExpiry, rene
 // Checklist is the renewal checklist for a licence: the preset's lines for its
 // kind, then the owner's own.
 func Checklist(l Licence) []string {
-	p, _ := PresetFor(l.Kind)
+	p := Effective(l)
 	return append(append([]string{}, p.Items...), l.CustomItems...)
 }

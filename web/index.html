@@ -57,6 +57,7 @@
   <!-- ───────── board ───────── -->
   <section class="card panel" id="panel-board">
     <h2>Every licence, worst first</h2>
+    <div id="stale"></div>
     <div class="counts" id="counts"></div>
     <div tabindex="0" class="tablewrap">
       <table class="breakdown board" id="board">
@@ -93,6 +94,11 @@
           <label for="f-label">Your name for it <span class="hint">needed for "Other"</span></label>
           <input type="text" id="f-label" maxlength="120">
         </div>
+      </div>
+      <div class="field" id="f-category-field" hidden>
+        <label for="f-category">FPA category <span class="hint">decides a 3-year or 1-year term and the checklist</span></label>
+        <select id="f-category"></select>
+        <p class="hint" id="f-category-note"></p>
       </div>
       <p class="hint" id="f-preset"></p>
       <div class="row3">

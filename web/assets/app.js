@@ -90,8 +90,33 @@
       if (!byId("asof").value) byId("asof").value = s.today;
       fillKinds();
       fillSettings();
+      drawStale();
       return loadBoard();
     }).catch(fail);
+  }
+
+  // FPA licences saved before categories existed. Nothing changes until the
+  // owner picks the category; then what could not be carried over is named.
+  function drawStale() {
+    var box = byId("stale"); clear(box);
+    (state.stale || []).forEach(function (n) {
+      var kind = (state.licences.filter(function (l) { return l.id === n.licenceId; })[0] || {}).kind;
+      var div = el("div", "note"); div.setAttribute("role", "status");
+      div.appendChild(el("p", "", n.title + ": " + n.message));
+      var row = el("div", "btnrow");
+      (state.categories || []).filter(function (c) { return c.kinds.indexOf(kind) >= 0; }).forEach(function (c) {
+        var b = el("button", "btn", "It is: " + c.label); b.type = "button";
+        b.addEventListener("click", function () {
+          api("POST", "/api/licence/category", { id: n.licenceId, category: c.key }).then(function (res) {
+            flash("Saved as " + c.label + "." + (res.lost.length ? " Not carried over to the new checklist: " + res.lost.join("; ") + "." : ""), res.lost.length ? "" : "ok");
+            return loadAll();
+          }).catch(fail);
+        });
+        row.appendChild(b);
+      });
+      div.appendChild(row);
+      box.appendChild(div);
+    });
   }
 
   function loadBoard() {
@@ -203,7 +228,6 @@
     var row = rowOf(selected);
     if (!row) { host.appendChild(el("p", "empty", "Add a licence first.")); return; }
     var l = row.licence;
-    var preset = presetOf(l.kind);
 
     var dl = el("dl", "facts");
     fact(dl, "Status", row.message);
@@ -221,12 +245,12 @@
     if (row.pastActBy) warns.appendChild(el("li", "", "The lodge-by date has passed and no renewal is recorded as lodged."));
     row.blockers.concat(row.sourceWarnings).forEach(function (w) { warns.appendChild(el("li", "", w)); });
     if (warns.childNodes.length) host.appendChild(warns);
-    if (row.blockers.length && preset.requiresBasis) host.appendChild(el("p", "hint", "Basis: " + preset.requiresBasis));
+    if (row.blockers.length && row.requiresBasis) host.appendChild(el("p", "hint", "Basis: " + row.requiresBasis));
 
     var sheet = el("div", "sheet");
     sheet.appendChild(el("h3", "", row.title + (l.number ? " — " + l.number : "")));
-    sheet.appendChild(el("p", "law", "Under " + row.law + ". Issued by " + row.authority + ". " + preset.validityBasis + "."));
-    var items = preset.items.concat(l.customItems || []);
+    sheet.appendChild(el("p", "law", "Under " + row.law + ". Issued by " + row.authority + ". " + row.validityBasis + "."));
+    var items = row.items; // the server's checklist for this licence, category applied
     var ticked = {};
     (l.ticks || []).forEach(function (t) { ticked[t] = true; });
     var files = {};
@@ -381,13 +405,34 @@
   function describeKind() {
     var p = presetOf(byId("f-kind").value);
     if (!p) return;
-    var text = "Under " + p.law + ". Issued by " + p.authority + ". Term: " + p.validityBasis + ". Lead time " + p.leadDays + " days";
+    var cat = fillCategories(p);
+    var basis = cat ? cat.validityBasis : p.validityBasis;
+    var lead = p.leadMonths ? p.leadMonths + " months (" + (p.lateSurcharge ? "FPA asks for the renewal three months before expiry; filed after expiry, 50% surcharge on the fees within a month, 100% after" : "") + ")" : p.leadDays + " days";
+    var text = "Under " + p.law + ". Issued by " + p.authority + ". Term: " + basis + ". Lead time " + lead;
     if (p.graceDays) text += "; " + p.graceDays + "-day " + p.graceLabel;
     text += ".";
     if (p.note) text += " " + p.note;
     byId("f-preset").textContent = text;
     byId("f-cur").textContent = p.currency === "INR" ? "in rupees" : "in pesos";
     byId("f-sources-h").hidden = byId("f-sources-hint").hidden = !p.hasSources;
+  }
+
+  // The FPA category select: only for FPA kinds, only that kind's categories.
+  // Returns the chosen category, or null.
+  function fillCategories(p) {
+    var field = byId("f-category-field"), sel = byId("f-category");
+    var cats = (state.categories || []).filter(function (c) { return c.kinds.indexOf(p.kind) >= 0; });
+    field.hidden = cats.length === 0;
+    var keep = sel.value;
+    clear(sel);
+    var none = el("option", "", editing && !editing.category && cats.length ? "Not recorded (saved before categories) — choose one" : "Choose the category");
+    none.value = ""; sel.appendChild(none);
+    cats.forEach(function (c) { var o = el("option", "", c.label); o.value = c.key; sel.appendChild(o); });
+    sel.value = cats.some(function (c) { return c.key === keep; }) ? keep : "";
+    byId("f-category-note").textContent = editing && editing.category && sel.value && sel.value !== editing.category
+      ? "Changing the category changes the checklist. Ticks and attachments follow their line by its text; an attachment whose line is gone moves to other attached files."
+      : "";
+    return cats.filter(function (c) { return c.key === sel.value; })[0] || null;
   }
 
   function sourceRow(s) {
@@ -410,6 +455,8 @@
     var v = l || { kind: byId("f-kind").value || "in-seed" };
     byId("edit-title").textContent = l ? "Edit licence" : "Add a licence";
     byId("f-kind").value = v.kind;
+    byId("f-category").value = "";
+    if (v.category) { var o = el("option", "", v.category); o.value = v.category; byId("f-category").appendChild(o); byId("f-category").value = v.category; }
     byId("f-label").value = v.label || "";
     byId("f-number").value = v.number || "";
     byId("f-premises").value = v.premises || "";
@@ -443,6 +490,7 @@
     return {
       id: editing ? editing.id : "",
       kind: byId("f-kind").value,
+      category: byId("f-category").value,
       label: byId("f-label").value,
       number: byId("f-number").value,
       premises: byId("f-premises").value,
@@ -520,6 +568,7 @@
   byId("rem-days").addEventListener("change", loadBoard);
   byId("detail-pick").addEventListener("change", function () { selected = byId("detail-pick").value; drawDetail(); });
   byId("f-kind").addEventListener("change", describeKind);
+  byId("f-category").addEventListener("change", describeKind);
   byId("f-add-source").addEventListener("click", function () { sourceRow({}); });
   byId("f-new").addEventListener("click", function () { openEditor(null); });
   byId("f-delete").addEventListener("click", function () {

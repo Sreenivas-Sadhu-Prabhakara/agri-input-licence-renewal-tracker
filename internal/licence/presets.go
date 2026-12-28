@@ -40,9 +40,15 @@ type Preset struct {
 	CalendarYear   bool   `json:"calendarYear"` // runs to 31 December of the year issued
 	ValidityBasis  string `json:"validityBasis"`
 
-	LeadDays   int    `json:"leadDays"`  // apply this many days before expiry
-	GraceDays  int    `json:"graceDays"` // days after expiry still counted as a renewal window
-	GraceLabel string `json:"graceLabel"`
+	LeadDays int `json:"leadDays"` // apply this many days before expiry
+	// LeadMonths, when set, wins over LeadDays: apply on the same day this
+	// many calendar months before expiry (FPA: three months).
+	LeadMonths int `json:"leadMonths,omitempty"`
+	// LateSurcharge: filing after expiry adds a surcharge on the fees, 50%
+	// within one month of expiry and 100% after (FPA Citizen's Charter).
+	LateSurcharge bool   `json:"lateSurcharge,omitempty"`
+	GraceDays     int    `json:"graceDays"` // days after expiry still counted as a renewal window
+	GraceLabel    string `json:"graceLabel"`
 	// RenewInWindow: the renewal is lodged inside the window after expiry,
 	// not before it (a Philippine permit renewed in January).
 	RenewInWindow bool `json:"renewInWindow"`
@@ -136,8 +142,9 @@ var presets = []Preset{
 		Authority:      "Fertilizer and Pesticide Authority — your regional office or provincial field officer",
 		Law:            "Presidential Decree No. 1144 (1977), which created the Fertilizer and Pesticide Authority, and FPA rules",
 		ValidityMonths: 12,
-		ValidityBasis:  "Indicative: one year — " + checkRules + " with the FPA; the date on your licence wins",
-		LeadDays:       30,
+		ValidityBasis:  "No FPA category recorded, so worked out as earlier versions of this tool did: one year from issue. A dealer or dealer-repacker licence runs 3 years and the other FPA licences 1 year (FPA Citizen's Charter, 2025 and June 2026); choose the category. The date on your licence wins",
+		LeadMonths:     3,
+		LateSurcharge:  true,
 		Items: []string{
 			"Application form for renewal, with your category (distributor, dealer or retailer)",
 			"Copy of the current FPA licence",
@@ -149,7 +156,7 @@ var presets = []Preset{
 			"Inventory and sales records",
 		},
 		Requires:      []Kind{PHMayor},
-		RequiresBasis: "Convention: FPA renewal requirements commonly include the current business permit — " + checkRules + " with your FPA office",
+		RequiresBasis: "Earlier versions of this tool assumed every FPA renewal needs the current business permit. The FPA Citizen's Charter lists it only for fertilizer handlers licensed at the central office, not for dealers: choose the category",
 	},
 	{
 		Kind: PHPest, Jurisdiction: "PH", Currency: "PHP",
@@ -157,8 +164,9 @@ var presets = []Preset{
 		Authority:      "Fertilizer and Pesticide Authority — your regional office or provincial field officer",
 		Law:            "Presidential Decree No. 1144 (1977), which created the Fertilizer and Pesticide Authority, and FPA rules",
 		ValidityMonths: 12,
-		ValidityBasis:  "Indicative: one year — " + checkRules + " with the FPA; the date on your licence wins",
-		LeadDays:       30,
+		ValidityBasis:  "No FPA category recorded, so worked out as earlier versions of this tool did: one year from issue. A dealer or dealer-repacker licence runs 3 years and the other FPA licences 1 year (FPA Citizen's Charter, 2025 and June 2026); choose the category. The date on your licence wins",
+		LeadMonths:     3,
+		LateSurcharge:  true,
 		Items: []string{
 			"Application form for renewal, with your category (distributor, dealer or retailer)",
 			"Copy of the current FPA licence",
@@ -171,7 +179,7 @@ var presets = []Preset{
 			"Inventory and sales records",
 		},
 		Requires:      []Kind{PHMayor},
-		RequiresBasis: "Convention: FPA renewal requirements commonly include the current business permit — " + checkRules + " with your FPA office",
+		RequiresBasis: "Earlier versions of this tool assumed every FPA renewal needs the current business permit. The FPA Citizen's Charter lists it only for fertilizer handlers licensed at the central office, not for dealers: choose the category",
 	},
 	{
 		Kind: PHMayor, Jurisdiction: "PH", Currency: "PHP",
@@ -225,6 +233,133 @@ var presets = []Preset{
 		},
 		Note: "Use for a BIR registration, a seed-related registration or anything else your store holds.",
 	},
+}
+
+// FPA licence categories. The category decides the term and the checklist.
+// Sources, both read for this tool on 29 December 2026:
+//   - FPA 2026 2nd Edition Citizen's Charter (June 2026), dealer entries 5 and 6,
+//     fertilizer handler entries 18 and 19:
+//     https://mirrored.fpa-gov.ph/wp-content/uploads/2026/06/Fertilizer_and_Pesticide_Authority__2026_2nd_Edition_Citizens_Charter.pdf
+//   - FPA Citizen's Charter FY 2025 External Services (November 2025), dealer
+//     entries 16 and 17:
+//     https://fpa.da.gov.ph/wp-content/uploads/2025/11/Citizens-Charter-View-Report_FY-2025-External-Services_updated.pdf
+//
+// Both charters: renew three months before expiry; filed within one month
+// after expiry, a 50% surcharge on the fees; later, 100%. The date the 3-year
+// dealer term began was not found, so an older licence goes by its printed date.
+const (
+	FPADealer         = "dealer"
+	FPADealerRepacker = "dealer-repacker"
+	FPACentral        = "central"
+	FPAOther          = "other"
+)
+
+// FPACategory is one licence category and what it changes in the preset.
+type FPACategory struct {
+	Key            string   `json:"key"`
+	Label          string   `json:"label"`
+	Kinds          []Kind   `json:"kinds"`
+	ValidityMonths int      `json:"validityMonths"`
+	ValidityBasis  string   `json:"validityBasis"`
+	Items          []string `json:"items"`
+	Requires       []Kind   `json:"requires"`
+	RequiresBasis  string   `json:"requiresBasis"`
+}
+
+const (
+	fpaJune2026 = "FPA Citizen's Charter, June 2026"
+	fpaApp      = "Notarised application form with documentary stamp (original)"
+	fpaReg      = "Business registration, photocopy: SEC registration with Articles of Incorporation, DTI business name, or CDA registration"
+	fpaFee      = "Licence fee paid"
+	fpaAsk      = "Your regional office may still ask for (FPA Citizen's Charter 2025): "
+)
+
+var fpaCategories = []FPACategory{
+	{
+		Key: FPADealer, Label: "Dealer (retail to farmers)", Kinds: []Kind{PHFert, PHPest},
+		ValidityMonths: 36,
+		ValidityBasis:  "Three years for a fertilizer and/or pesticide dealer (" + fpaJune2026 + "); the date on your licence wins",
+		Items: []string{
+			fpaApp,
+			fpaReg,
+			"Risk Appraisal of the warehouse or store, signed by FPA regional field staff (original)",
+			"Staff with an active Accredited Safety Dispenser (ASD) accreditation",
+			fpaFee + " — DA Administrative Order 13 s. 2000 lists PHP 1,800 (fertilizer), PHP 2,500 (pesticide) or PHP 4,000 (both) for the 3 years; " + checkRules,
+			fpaAsk + "an FPA recommendation letter",
+			fpaAsk + "the warehouse registration certificate",
+			fpaAsk + "a copy of the ASD ID",
+		},
+	},
+	{
+		Key: FPADealerRepacker, Label: "Dealer-repacker (fertilizer)", Kinds: []Kind{PHFert},
+		ValidityMonths: 36,
+		ValidityBasis:  "Three years for a fertilizer dealer-repacker (" + fpaJune2026 + "); the date on your licence wins",
+		Items: []string{
+			fpaApp,
+			fpaReg,
+			"Sample of the packaging material and label",
+			fpaFee,
+		},
+	},
+	{
+		Key: FPACentral, Label: "Licensed at the FPA central office (manufacturer, importer, exporter, repacker, national distributor and similar)", Kinds: []Kind{PHFert},
+		ValidityMonths: 12,
+		ValidityBasis:  "One year for a fertilizer handler licensed at the central office (" + fpaJune2026 + "); the date on your licence wins",
+		Items: []string{
+			"Application and documents for your category, as listed in the " + fpaJune2026 + " — " + checkRules,
+			"Current Mayor's / business permit",
+			fpaFee,
+		},
+		Requires:      []Kind{PHMayor},
+		RequiresBasis: "The " + fpaJune2026 + " lists the Mayor's permit for fertilizer handlers licensed at the central office",
+	},
+	{
+		Key: FPAOther, Label: "Other (area distributor, pest control operator, mango flower inducer or contractor, warehouse registration)", Kinds: []Kind{PHFert, PHPest},
+		ValidityMonths: 12,
+		ValidityBasis:  "One year (" + fpaJune2026 + "); the date on your licence wins",
+		Items: []string{
+			"Application and documents for your category, as listed in the " + fpaJune2026 + " — " + checkRules,
+			fpaFee,
+		},
+	},
+}
+
+// FPACategories lists the categories, for the form.
+func FPACategories() []FPACategory { return append([]FPACategory(nil), fpaCategories...) }
+
+// IsFPA reports whether a kind is an FPA licence.
+func IsFPA(k Kind) bool { return k == PHFert || k == PHPest }
+
+func fpaCategory(kind Kind, key string) (FPACategory, bool) {
+	for _, c := range fpaCategories {
+		if c.Key == key {
+			for _, k := range c.Kinds {
+				if k == kind {
+					return c, true
+				}
+			}
+		}
+	}
+	return FPACategory{}, false
+}
+
+// Effective is the preset a licence actually runs on: its kind's preset, with
+// its FPA category applied. An FPA licence saved before categories existed
+// has none and keeps the earlier term and checklist, so its ticks and
+// attachments still point at the right lines; the board flags it.
+func Effective(l Licence) Preset {
+	p, _ := PresetFor(l.Kind)
+	if !IsFPA(l.Kind) {
+		return p
+	}
+	c, ok := fpaCategory(l.Kind, l.Category)
+	if !ok {
+		return p
+	}
+	p.ValidityMonths, p.ValidityBasis = c.ValidityMonths, c.ValidityBasis
+	p.Items = append([]string(nil), c.Items...)
+	p.Requires, p.RequiresBasis = c.Requires, c.RequiresBasis
+	return p
 }
 
 // Presets returns every kind the tool knows, India first.

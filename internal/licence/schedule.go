@@ -24,7 +24,7 @@ var statusRank = map[string]int{
 // Terms resolves the term, lead and grace a licence actually runs on: the
 // owner's override if set, otherwise the preset's.
 func Terms(l Licence) (validityMonths, leadDays, graceDays int) {
-	p, _ := PresetFor(l.Kind)
+	p := Effective(l)
 	validityMonths, leadDays, graceDays = p.ValidityMonths, p.LeadDays, p.GraceDays
 	if l.ValidityMonths != nil {
 		validityMonths = *l.ValidityMonths
@@ -52,7 +52,7 @@ func Expiry(l Licence) Date {
 	if l.IssuedOn.IsZero() {
 		return Date{}
 	}
-	p, _ := PresetFor(l.Kind)
+	p := Effective(l)
 	if p.CalendarYear && l.ValidityMonths == nil {
 		return NewDate(l.IssuedOn.Year(), 12, 31)
 	}
@@ -141,36 +141,45 @@ func ReadinessOf(l Licence) Readiness {
 
 // Row is a licence as the board shows it on a given day.
 type Row struct {
-	Licence    Licence      `json:"licence"`
-	Title      string       `json:"title"`
-	Authority  string       `json:"authority"`
-	Law        string       `json:"law"`
-	Currency   string       `json:"currency"`
-	Fee        string       `json:"fee"` // formatted expected renewal fee, empty if none
-	Expires    Date         `json:"expires"`
-	Computed   bool         `json:"computed"` // expiry worked out, not typed from the paper
-	ApplyBy    Date         `json:"applyBy"`
-	ActBy      Date         `json:"actBy"` // the earlier of apply-by and the season's renew-before
-	GraceEnds  Date         `json:"graceEnds"`
-	DaysLeft   *int         `json:"daysLeft"`
-	Status     string       `json:"status"`
-	Colour     string       `json:"colour"`
-	Message    string       `json:"message"`
-	PastActBy  bool         `json:"pastActBy"`
-	Season     *SeasonClash `json:"season"`
-	Readiness  Readiness    `json:"readiness"`
-	Blockers   []string     `json:"blockers"`
-	SourceWarn []string     `json:"sourceWarnings"`
+	Licence   Licence      `json:"licence"`
+	Title     string       `json:"title"`
+	Authority string       `json:"authority"`
+	Law       string       `json:"law"`
+	Currency  string       `json:"currency"`
+	Fee       string       `json:"fee"` // formatted expected renewal fee, empty if none
+	Expires   Date         `json:"expires"`
+	Computed  bool         `json:"computed"` // expiry worked out, not typed from the paper
+	ApplyBy   Date         `json:"applyBy"`
+	ActBy     Date         `json:"actBy"` // the earlier of apply-by and the season's renew-before
+	GraceEnds Date         `json:"graceEnds"`
+	DaysLeft  *int         `json:"daysLeft"`
+	Status    string       `json:"status"`
+	Colour    string       `json:"colour"`
+	Message   string       `json:"message"`
+	PastActBy bool         `json:"pastActBy"`
+	Season    *SeasonClash `json:"season"`
+	Readiness Readiness    `json:"readiness"`
+	// Items, ValidityBasis and RequiresBasis come from the preset the licence
+	// actually runs on (see Effective), so the page never rebuilds them.
+	Items         []string `json:"items"`
+	ValidityBasis string   `json:"validityBasis"`
+	RequiresBasis string   `json:"requiresBasis"`
+	// SurchargePct is the FPA late surcharge on the fees if filed today: 50
+	// within one month after expiry, 100 after that, else 0.
+	SurchargePct int      `json:"surchargePct"`
+	Blockers     []string `json:"blockers"`
+	SourceWarn   []string `json:"sourceWarnings"`
 }
 
 // Evaluate works out one licence's row as of a day, against the rest of the
 // register (for prerequisites) and the owner's tiers and seasons.
 func (r *Register) Evaluate(l Licence, asOf Date) Row {
-	p, _ := PresetFor(l.Kind)
+	p := Effective(l)
 	_, lead, grace := Terms(l)
 	row := Row{
 		Licence: l, Title: p.Title, Authority: p.Authority, Law: p.Law, Currency: p.Currency,
 		Readiness: ReadinessOf(l), Blockers: []string{}, SourceWarn: []string{},
+		Items: Checklist(l), ValidityBasis: p.ValidityBasis, RequiresBasis: p.RequiresBasis,
 	}
 	if l.Label != "" {
 		row.Title = l.Label
@@ -196,6 +205,10 @@ func (r *Register) Evaluate(l Licence, asOf Date) Row {
 			row.GraceEnds = row.Expires.AddDays(grace)
 		}
 		row.ApplyBy = row.Expires.AddDays(-lead)
+		if l.LeadDays == nil && p.LeadMonths > 0 {
+			row.ApplyBy = row.Expires.AddMonths(-p.LeadMonths)
+			lead = row.ApplyBy.DaysUntil(row.Expires)
+		}
 		if p.RenewInWindow && grace > 0 {
 			row.ApplyBy = row.GraceEnds.AddDays(-lead)
 		}
@@ -204,12 +217,25 @@ func (r *Register) Evaluate(l Licence, asOf Date) Row {
 		// early to dodge a busy season, so seasons only move the others.
 		if !p.RenewInWindow {
 			row.Season = Clash(row.Expires, p.Jurisdiction, r.Seasons, lead)
+			if row.Season != nil && l.LeadDays == nil && p.LeadMonths > 0 {
+				row.Season.RenewBefore = row.Season.Opens.AddMonths(-p.LeadMonths)
+			}
 		}
 		if row.Season != nil && row.Season.RenewBefore.Before(row.ActBy) {
 			row.ActBy = row.Season.RenewBefore
 		}
 		row.Status, row.Message = r.statusFor(days, grace, p)
 		row.PastActBy = days >= 0 && asOf.After(row.ActBy) && l.FiledOn.IsZero()
+		if p.LateSurcharge && days < 0 && l.FiledOn.IsZero() {
+			row.SurchargePct = 50
+			if asOf.After(row.Expires.AddMonths(1)) {
+				row.SurchargePct = 100
+			}
+			row.Message += fmt.Sprintf(" — filing now adds a %d%% surcharge on the fees (FPA Citizen's Charter: 50%% within a month of expiry, 100%% after)", row.SurchargePct)
+			if l.FeeMinor > 0 {
+				row.Message += ": " + FormatMinor(withSurcharge(l.FeeMinor, row.SurchargePct), p.Currency) + " in all"
+			}
+		}
 	}
 	if !l.FiledOn.IsZero() && (row.Status == StatusExpired || row.Status == StatusGrace) {
 		row.Message += " — renewal lodged on " + l.FiledOn.String() + "; confirm with the office whether you may keep selling meanwhile"
@@ -409,6 +435,11 @@ func (r *Register) Upcoming(from Date, days int) []Reminder {
 	return out
 }
 
+// withSurcharge adds pct percent to a fee in minor units, rounding half up.
+func withSurcharge(fee int64, pct int) int64 {
+	return fee + (fee*int64(pct)+50)/100
+}
+
 // FeeTotal is the expected renewal spend in one currency.
 type FeeTotal struct {
 	Currency  string `json:"currency"`
@@ -432,7 +463,7 @@ func (r *Register) FeesDue(from Date, days int) []FeeTotal {
 			t = &FeeTotal{Currency: row.Currency}
 			byCur[row.Currency] = t
 		}
-		t.Minor += row.Licence.FeeMinor
+		t.Minor += withSurcharge(row.Licence.FeeMinor, row.SurchargePct)
 		t.Licences++
 	}
 	out := []FeeTotal{}

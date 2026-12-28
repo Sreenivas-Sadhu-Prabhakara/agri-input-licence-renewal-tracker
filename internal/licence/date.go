@@ -94,6 +94,14 @@ func TermEnd(issued Date, months int) Date {
 	return NewDate(y, m, issued.Day()).AddDays(-1)
 }
 
+// AddMonths is the same calendar day n months away, or the last day of that
+// month when it has no such day (31 May less 3 months is 28 or 29 February).
+func (d Date) AddMonths(n int) Date {
+	first := time.Date(d.Year(), d.Month()+time.Month(n), 1, 0, 0, 0, 0, time.UTC)
+	y, m := first.Year(), first.Month()
+	return NewDate(y, m, min(d.Day(), daysIn(y, m)))
+}
+
 // MonthDay is a day of the year without a year, "MM-DD", used for crop-season
 // windows that come round every year.
 type MonthDay struct {

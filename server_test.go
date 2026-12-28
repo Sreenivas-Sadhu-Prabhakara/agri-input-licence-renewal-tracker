@@ -287,3 +287,42 @@ func TestEmbeddedUIServes(t *testing.T) {
 		t.Fatalf("index = %d", rec.Code)
 	}
 }
+
+// A data file saved before FPA categories existed opens with its licence as
+// saved, the state names it, and one call records the category.
+func TestOldFPAFileOpensAndIsFlagged(t *testing.T) {
+	dir := t.TempDir()
+	data := filepath.Join(dir, "dealer-data.json")
+	old := `{"business":{"name":"","address":""},"tiers":[90,60,30,7],"seasons":[],"licences":[{"id":"a1","kind":"ph-fpa-fert","label":"","number":"FPA-1","premises":"","authority":"","region":"","issuedOn":"2026-01-10","expiresOn":"","noExpiry":false,"feeMinor":0,"filedOn":"","ticks":[0],"customItems":[],"sources":[],"docs":[],"history":[],"notes":""}]}`
+	if err := os.WriteFile(data, []byte(old), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	store, err := OpenStore(data)
+	if err != nil {
+		t.Fatalf("old file must open: %v", err)
+	}
+	h := &harness{t: t, srv: NewServer(store, fstest.MapFS{"index.html": {Data: []byte("x")}}), dir: dir, data: data}
+	h.srv.now = func() licence.Date { d, _ := licence.ParseDate("2026-05-01"); return d }
+
+	var st stateResponse
+	h.json("GET", "/api/state", nil, 200, &st)
+	if len(st.Stale) != 1 || st.Stale[0].LicenceID != "a1" || len(st.Categories) != 4 {
+		t.Fatalf("stale %+v categories %d", st.Stale, len(st.Categories))
+	}
+	if got := licence.Expiry(st.Licences[0]).String(); got != "2027-01-09" {
+		t.Fatalf("the saved licence's term changed on load: %s", got)
+	}
+	var out struct {
+		Licence licence.Licence `json:"licence"`
+		Lost    []string        `json:"lost"`
+	}
+	h.json("POST", "/api/licence/category", map[string]string{"id": "a1", "category": "dealer"}, 200, &out)
+	if got := licence.Expiry(out.Licence).String(); got != "2029-01-09" || len(out.Lost) != 1 {
+		t.Fatalf("after choosing dealer: expiry %s, lost %v", got, out.Lost)
+	}
+	h.json("POST", "/api/licence/category", map[string]string{"id": "a1", "category": "bogus"}, 400, nil)
+	h.json("GET", "/api/state", nil, 200, &st)
+	if len(st.Stale) != 0 {
+		t.Fatalf("notice should be gone: %+v", st.Stale)
+	}
+}

@@ -1,6 +1,7 @@
 package licence
 
 import (
+	"slices"
 	"strings"
 	"testing"
 )
@@ -28,7 +29,12 @@ func TestExpiryResolution(t *testing.T) {
 		{"FCO ships no term", Licence{Kind: INFert, IssuedOn: d("2024-04-01")}, ""},
 		{"FCO with owner's term", Licence{Kind: INFert, IssuedOn: d("2024-04-01"), ValidityMonths: ip(36)}, "2027-03-31"},
 		{"mayor's permit runs the calendar year", Licence{Kind: PHMayor, IssuedOn: d("2026-01-14")}, "2026-12-31"},
-		{"FPA indicative one year", Licence{Kind: PHPest, IssuedOn: d("2025-08-10")}, "2026-08-09"},
+		{"FPA saved without a category keeps the old one year", Licence{Kind: PHPest, IssuedOn: d("2025-08-10")}, "2026-08-09"},
+		{"FPA dealer runs three years", Licence{Kind: PHPest, Category: FPADealer, IssuedOn: d("2025-08-10")}, "2028-08-09"},
+		{"FPA dealer-repacker runs three years", Licence{Kind: PHFert, Category: FPADealerRepacker, IssuedOn: d("2025-08-10")}, "2028-08-09"},
+		{"FPA central-office handler runs one year", Licence{Kind: PHFert, Category: FPACentral, IssuedOn: d("2025-08-10")}, "2026-08-09"},
+		{"FPA area distributor runs one year", Licence{Kind: PHFert, Category: FPAOther, IssuedOn: d("2025-08-10")}, "2026-08-09"},
+		{"FPA dealer's printed date still wins", Licence{Kind: PHPest, Category: FPADealer, IssuedOn: d("2025-08-10"), ExpiresOn: d("2026-08-09")}, "2026-08-09"},
 		{"no expiry", Licence{Kind: INOther, Label: "GST", NoExpiry: true, ExpiresOn: d("2026-01-01")}, ""},
 		{"nothing known", Licence{Kind: INPest}, ""},
 	}
@@ -147,7 +153,12 @@ func TestPastActByAndFiled(t *testing.T) {
 
 func TestPrerequisiteBlockers(t *testing.T) {
 	r := New()
-	fpa := mustPut(t, r, Licence{Kind: PHPest, ExpiresOn: d("2026-12-10"), Premises: "Main"})
+	// Only a fertilizer handler licensed at the central office needs the permit.
+	fpa := mustPut(t, r, Licence{Kind: PHFert, Category: FPACentral, ExpiresOn: d("2026-12-10"), Premises: "Main"})
+	dealer := mustPut(t, r, Licence{Kind: PHPest, Category: FPADealer, ExpiresOn: d("2026-12-10"), Premises: "Main"})
+	if row := r.Evaluate(dealer, d("2026-10-01")); len(row.Blockers) != 0 {
+		t.Fatalf("an FPA dealer's renewal must not wait for a Mayor's permit: %v", row.Blockers)
+	}
 	row := r.Evaluate(fpa, d("2026-10-01"))
 	if len(row.Blockers) != 1 || !strings.Contains(row.Blockers[0], "none is on the register") {
 		t.Fatalf("missing mayor's permit should block: %v", row.Blockers)
@@ -165,8 +176,9 @@ func TestPrerequisiteBlockers(t *testing.T) {
 	if row := r.Evaluate(mayor, d("2026-10-01")); len(row.Blockers) != 1 || !strings.Contains(row.Blockers[0], "Barangay") {
 		t.Fatalf("mayor's permit should need a barangay clearance: %v", row.Blockers)
 	}
-	// FPA licence expiring next February: act-by falls in January after the permit lapsed on 31 Dec.
-	fpa.ExpiresOn = d("2027-02-15")
+	// FPA licence expiring next April: act-by (three months earlier, in
+	// January) falls after the permit lapsed on 31 Dec.
+	fpa.ExpiresOn = d("2027-04-15")
 	fpa = mustPut(t, r, fpa)
 	row = r.Evaluate(fpa, d("2026-10-01"))
 	if len(row.Blockers) != 1 || !strings.Contains(row.Blockers[0], "2026-12-31") {
@@ -266,10 +278,156 @@ func TestFeesDueSeparatesCurrencies(t *testing.T) {
 	mustPut(t, r, Licence{Kind: INSeed, ExpiresOn: d("2026-04-30"), FeeMinor: 100000})
 	mustPut(t, r, Licence{Kind: INPest, ExpiresOn: d("2026-05-15"), FeeMinor: 75050})
 	mustPut(t, r, Licence{Kind: INPest, ExpiresOn: d("2028-05-15"), FeeMinor: 99999})
-	mustPut(t, r, Licence{Kind: PHPest, ExpiresOn: d("2026-04-10"), FeeMinor: 250000, Premises: "x"})
+	mustPut(t, r, Licence{Kind: PHPest, Category: FPADealer, ExpiresOn: d("2026-04-10"), FeeMinor: 250000, Premises: "x"})
 	mustPut(t, r, Licence{Kind: INFert, ExpiresOn: d("2026-04-30"), FeeMinor: 5000, FiledOn: d("2026-03-01")})
 	fees := r.FeesDue(d("2026-03-01"), 90)
 	if len(fees) != 2 || fees[0].Formatted != "₹1,750.50" || fees[0].Licences != 2 || fees[1].Formatted != "₱2,500.00" {
 		t.Fatalf("fees = %+v", fees)
+	}
+}
+
+// FPA asks for the renewal three calendar months before expiry, the same day
+// of the month or the month's last day when there is none.
+func TestFPALeadIsThreeMonths(t *testing.T) {
+	r := New()
+	for _, c := range []struct{ expires, applyBy string }{
+		{"2026-08-09", "2026-05-09"},
+		{"2026-05-31", "2026-02-28"},
+		{"2028-05-31", "2028-02-29"},
+	} {
+		l := mustPut(t, r, Licence{Kind: PHFert, Category: FPADealer, ExpiresOn: d(c.expires)})
+		if got := r.Evaluate(l, d("2026-01-01")).ApplyBy.String(); got != c.applyBy {
+			t.Errorf("expiry %s: apply by %s, want %s", c.expires, got, c.applyBy)
+		}
+	}
+	// An owner's own lead in days still wins.
+	l := mustPut(t, r, Licence{Kind: PHFert, Category: FPADealer, ExpiresOn: d("2026-08-09"), LeadDays: ip(30)})
+	if got := r.Evaluate(l, d("2026-01-01")).ApplyBy.String(); got != "2026-07-10" {
+		t.Errorf("override: apply by %s, want 2026-07-10", got)
+	}
+}
+
+// Late filing: 50% surcharge on the fees within a month after expiry, 100%
+// after. The expiry day itself is still valid and carries none.
+func TestFPALateSurcharge(t *testing.T) {
+	r := New()
+	l := mustPut(t, r, Licence{Kind: PHPest, Category: FPADealer, ExpiresOn: d("2026-03-15"), FeeMinor: 250000})
+	for _, c := range []struct {
+		asOf string
+		pct  int
+		fees string
+	}{
+		{"2026-03-15", 0, "₱2,500.00"},
+		{"2026-03-16", 50, "₱3,750.00"},
+		{"2026-04-15", 50, "₱3,750.00"}, // last day within one month
+		{"2026-04-16", 100, "₱5,000.00"},
+	} {
+		row := r.Evaluate(l, d(c.asOf))
+		if row.SurchargePct != c.pct {
+			t.Errorf("%s: surcharge %d%%, want %d%% (%s)", c.asOf, row.SurchargePct, c.pct, row.Message)
+		}
+		fees := r.FeesDue(d(c.asOf), 30)
+		if len(fees) != 1 || fees[0].Formatted != c.fees {
+			t.Errorf("%s: fees due %+v, want %s", c.asOf, fees, c.fees)
+		}
+	}
+	if !strings.Contains(r.Evaluate(l, d("2026-03-16")).Message, "₱3,750.00 in all") {
+		t.Error("the message must show the surcharged fee")
+	}
+	if withSurcharge(1, 50) != 2 || withSurcharge(3, 50) != 5 {
+		t.Error("surcharge rounds half up in centavos")
+	}
+}
+
+func TestFPACategoryRequiredForNewLicence(t *testing.T) {
+	r := New()
+	if _, err := r.Put(Licence{Kind: PHFert, ExpiresOn: d("2027-01-01")}); err == nil {
+		t.Fatal("a new FPA licence without a category must be refused")
+	}
+	if _, err := r.Put(Licence{Kind: PHPest, Category: FPADealerRepacker}); err == nil {
+		t.Fatal("dealer-repacker is a fertilizer category only")
+	}
+	if l := mustPut(t, r, Licence{Kind: INSeed, Category: FPADealer, ExpiresOn: d("2027-01-01")}); l.Category != "" {
+		t.Fatal("a non-FPA licence must not keep a category")
+	}
+}
+
+// An FPA licence saved before categories existed keeps its old term,
+// checklist, ticks and attachments, is flagged, and changes only when the
+// owner picks a category; then ticks and attachments follow their line text.
+func TestLegacyFPALicence(t *testing.T) {
+	r := New()
+	legacyItems := Checklist(Licence{Kind: PHPest})
+	if len(legacyItems) != 9 || legacyItems[3] != "Current Mayor's / business permit" {
+		t.Fatalf("the legacy checklist must stay as saved files expect it: %v", legacyItems)
+	}
+	old := Licence{ID: "old1", Kind: PHPest, IssuedOn: d("2025-08-10"), CustomItems: []string{"Our own line"},
+		Ticks: []int{1, 9}, Docs: []Doc{{ID: "d1", Name: "permit.pdf", Item: 3}, {ID: "d2", Name: "own.pdf", Item: 9}},
+		Sources: []Source{}, History: []Term{}}
+	r.Licences = append(r.Licences, old)
+
+	if got := Expiry(r.Licences[0]).String(); got != "2026-08-09" {
+		t.Fatalf("legacy expiry changed: %s", got)
+	}
+	n := r.StaleLicences()
+	if len(n) != 1 || n[0].LicenceID != "old1" || !strings.Contains(n[0].Message, "2026-08-09") {
+		t.Fatalf("legacy licence must be flagged with its computed expiry: %+v", n)
+	}
+	// Editing other fields keeps working without a category.
+	edited := r.Licences[0]
+	edited.Notes = "checked"
+	if _, err := r.Put(edited); err != nil {
+		t.Fatalf("an old licence must still save: %v", err)
+	}
+
+	l, lost, err := r.SetCategory("old1", FPADealer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := Expiry(l).String(); got != "2028-08-09" {
+		t.Errorf("dealer expiry %s, want 2028-08-09", got)
+	}
+	items := Checklist(l)
+	own := len(items) - 1
+	if items[own] != "Our own line" || len(l.Ticks) != 1 || l.Ticks[0] != own {
+		t.Errorf("the custom line's tick must follow it: ticks %v, items %d", l.Ticks, len(items))
+	}
+	if l.Docs[0].Item != -1 || l.Docs[1].Item != own {
+		t.Errorf("attachments: %+v", l.Docs)
+	}
+	if len(lost) != 2 || !strings.Contains(strings.Join(lost, "|"), "permit.pdf") {
+		t.Errorf("what could not be carried over must be named: %v", lost)
+	}
+	if len(r.StaleLicences()) != 0 {
+		t.Error("the notice must go once a category is chosen")
+	}
+	if _, _, err := r.SetCategory("old1", "nonsense"); err == nil {
+		t.Error("an unknown category must be refused")
+	}
+}
+
+// Changing the category through the edit form carries ticks the same way.
+func TestCategoryChangeThroughFormRepoints(t *testing.T) {
+	r := New()
+	l := mustPut(t, r, Licence{Kind: PHFert, Category: FPADealer, ExpiresOn: d("2027-01-01"), CustomItems: []string{"Mine"}})
+	l, _ = r.SetTick(l.ID, 0, true) // the notarised application form
+	l, _ = r.SetTick(l.ID, 8, true) // "Mine", after the dealer's eight lines
+	l.Category = FPADealerRepacker  // four lines: application, registration, sample, fee
+	got := mustPut(t, r, l)
+	if want := []int{0, 4}; !slices.Equal(got.Ticks, want) {
+		t.Fatalf("ticks %v, want %v (%v)", got.Ticks, want, Checklist(got))
+	}
+}
+
+// The docs page's Philippine example: an FPA pesticide dealer licence
+// expiring 20 June runs out inside wet-season planting (opens 15 May), so the
+// renewal is pulled to three months before the season opens, and a dealer's
+// renewal does not wait for a business permit.
+func TestDocsExampleFPADealer(t *testing.T) {
+	r := New()
+	l := mustPut(t, r, Licence{Kind: PHPest, Category: FPADealer, ExpiresOn: d("2026-06-20"), Premises: "Branch"})
+	row := r.Evaluate(l, d("2026-01-05"))
+	if row.ApplyBy.String() != "2026-03-20" || row.ActBy.String() != "2026-02-15" || row.Season == nil || len(row.Blockers) != 0 {
+		t.Fatalf("apply by %s, act by %s, season %+v, blockers %v", row.ApplyBy, row.ActBy, row.Season, row.Blockers)
 	}
 }

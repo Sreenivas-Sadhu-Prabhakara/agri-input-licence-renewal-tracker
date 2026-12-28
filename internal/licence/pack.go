@@ -17,7 +17,7 @@ type OpenDoc func(Doc) (io.ReadCloser, error)
 // file that answers it, prerequisites and source certificates.
 func Cover(b Business, row Row, asOf Date) string {
 	l := row.Licence
-	p, _ := PresetFor(l.Kind)
+	p := Effective(l)
 	var s strings.Builder
 	w := func(format string, a ...any) { fmt.Fprintf(&s, format+"\n", a...) }
 	w("RENEWAL PACK — %s", row.Title)
